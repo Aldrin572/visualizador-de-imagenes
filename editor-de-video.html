@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Editor de video</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #101114;
+        --panel: #17181c;
+        --panel-2: #1e2025;
+        --line: #2a2c33;
+        --ink: #eceef1;
+        --ink-dim: #9aa0ab;
+        --accent: #f2a33c;
+        --accent-ink: #1a1206;
+        --video-bg: #232c3d;
+        --video-edge: #3d4f73;
+        --audio-bg: #1d2f26;
+        --audio-edge: #35604a;
+        --danger: #e5604f;
+        --radius: 10px;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #e9eaed;
+          --panel: #f5f6f8;
+          --panel-2: #ffffff;
+          --line: #d3d6dc;
+          --ink: #17181c;
+          --ink-dim: #5d6470;
+          --accent: #d9821e;
+          --accent-ink: #ffffff;
+          --video-bg: #d7e0f0;
+          --video-edge: #8ba3cc;
+          --audio-bg: #d3e9dc;
+          --audio-edge: #7fb894;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        -webkit-tap-highlight-color: transparent;
+        overflow: hidden;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 40px;
+        min-height: 40px;
+        border-radius: 10px;
+        padding: 0;
+      }
+      button:active { transform: scale(.94); }
+      button:disabled { opacity: .28; pointer-events: none; }
+      button svg { width: 22px; height: 22px; flex: none; }
+      .app {
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+        max-width: 560px;
+        margin: 0 auto;
+      }
+
+      /* ---------- Preview ---------- */
+      .preview {
+        position: relative;
+        background: #000;
+        aspect-ratio: 16 / 9;
+        max-height: 36dvh;
+        flex: none;
+        overflow: hidden;
+        user-select: none;
+      }
+      .preview canvas, .preview video {
+        position: absolute; inset: 0;
+        width: 100%; height: 100%;
+        object-fit: contain;
+        background: #000;
+      }
+      .preview .badge {
+        position: absolute; top: 10px; left: 10px;
+        width: 34px; height: 34px;
+        border-radius: 9px;
+        background: rgba(10,10,12,.55);
+        color: #fff;
+        display: flex; align-items: center; justify-content: center;
+        backdrop-filter: blur(4px);
+      }
+      .preview .badge svg { width: 19px; height: 19px; }
+      .preview .badge.off { color: var(--danger); }
+      .preview .clock {
+        position: absolute; right: 10px; bottom: 10px;
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 12.5px;
+        letter-spacing: .04em;
+        color: #fff;
+        background: rgba(10,10,12,.55);
+        padding: 5px 9px;
+        border-radius: 7px;
+        backdrop-filter: blur(4px);
+      }
+      .preview .bigplay {
+        position: absolute; inset: 0;
+        display: flex; align-items: center; justify-content: center;
+        color: #fff;
+      }
+      .preview .bigplay .disc {
+        width: 62px; height: 62px; border-radius: 50%;
+        background: rgba(10,10,12,.5);
+        display: flex; align-items: center; justify-content: center;
+        backdrop-filter: blur(4px);
+        transition: opacity .18s ease, transform .18s ease;
+      }
+      .preview .bigplay svg { width: 30px; height: 30px; }
+      .preview.playing .bigplay .disc { opacity: 0; transform: scale(.8); pointer-events: none; }
+
+      /* ---------- Transport ---------- */
+      .transport {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 6px 10px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--line);
+      }
+      .transport .spacer { flex: 1; }
+      .transport .playbtn {
+        background: var(--accent);
+        color: var(--accent-ink);
+        width: 46px; height: 46px;
+        border-radius: 50%;
+        margin: 0 4px;
+      }
+      .transport .playbtn svg { width: 24px; height: 24px; }
+      .transport .addbtn { color: var(--ink); }
+      .transport .addbtn.video { color: #8ba3cc; }
+      .transport .addbtn.audio { color: #7fb894; }
+      @media (prefers-color-scheme: light) {
+        .transport .addbtn.video { color: #4a6db3; }
+        .transport .addbtn.audio { color: #2e7d4f; }
+      }
+      .transport .vdiv { width: 1px; height: 26px; background: var(--line); margin: 0 5px; flex: none; }
+
+      /* ---------- Timeline ---------- */
+      .timeline {
+        flex: 1;
+        overflow-y: auto;
+        overflow-x: hidden;
+        display: flex;
+        align-items: flex-start;
+        background: var(--bg);
+        overscroll-behavior: contain;
+        position: relative;
+      }
+      .ruler {
+        flex: none;
+        width: 40px;
+        position: relative;
+        border-right: 1px solid var(--line);
+        background: var(--panel);
+      }
+      .ruler .tick {
+        position: absolute; right: 0;
+        display: flex; align-items: flex-start; justify-content: flex-end;
+        padding-right: 6px;
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 10px;
+        color: var(--ink-dim);
+        transform: translateY(-5px);
+        white-space: nowrap;
+      }
+      .ruler .tick::after {
+        content: "";
+        position: absolute; right: 0; top: 5px;
+        width: 7px; height: 1px;
+        background: var(--ink-dim);
+        opacity: .6;
+      }
+      .stack {
+        flex: 1;
+        position: relative;
+        min-width: 0;
+        touch-action: none;
+        padding-bottom: 46vh;
+      }
+      .layer {
+        position: relative;
+        margin: 6px 10px;
+        border-radius: var(--radius);
+        border: 1.5px solid;
+        overflow: hidden;
+        cursor: pointer;
+        min-height: 34px;
+      }
+      .layer.video { background: var(--video-bg); border-color: var(--video-edge); }
+      .layer.audio { background: var(--audio-bg); border-color: var(--audio-edge); }
+      .layer.selected { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent); }
+      .layer .fill {
+        position: absolute; left: 0; right: 0; top: 0;
+        height: 0%;
+        background: var(--accent);
+        opacity: .16;
+        pointer-events: none;
+      }
+      .layer .row {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 7px 10px;
+        min-height: 100%;
+      }
+      .layer .row > svg { width: 20px; height: 20px; flex: none; opacity: .9; }
+      .layer .dur {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 12px;
+        color: var(--ink);
+        opacity: .85;
+      }
+      .layer .flags { margin-left: auto; display: flex; gap: 6px; color: var(--ink-dim); }
+      .layer .flags svg { width: 16px; height: 16px; }
+      .layer .texture {
+        position: absolute; left: 0; right: 0; bottom: 0; top: 0;
+        pointer-events: none;
+        opacity: .35;
+      }
+      .layer.video .texture {
+        background: repeating-linear-gradient(90deg, transparent 0 26px, rgba(255,255,255,.14) 26px 28px);
+      }
+      .layer.audio .texture {
+        background: repeating-linear-gradient(90deg, transparent 0 5px, rgba(255,255,255,.16) 5px 7px, transparent 7px 13px, rgba(255,255,255,.1) 13px 14px);
+      }
+      .layer.is-hidden, .layer.is-muted { filter: saturate(.35); }
+      .layer.is-hidden .row, .layer.is-muted .row { opacity: .55; }
+
+      .playhead {
+        position: absolute;
+        left: 0; right: 0;
+        height: 0;
+        z-index: 5;
+        pointer-events: none;
+      }
+      .playhead .line {
+        position: absolute; left: 0; right: 0; top: -1px;
+        height: 2.5px;
+        background: var(--accent);
+        box-shadow: 0 0 8px rgba(0,0,0,.35);
+      }
+      .playhead .knob {
+        position: absolute; left: 2px; top: -8px;
+        width: 17px; height: 17px;
+        border-radius: 50% 50% 50% 4px;
+        transform: rotate(45deg);
+        background: var(--accent);
+        border: 2px solid var(--bg);
+      }
+      .empty {
+        padding: 56px 30px;
+        text-align: center;
+        color: var(--ink-dim);
+      }
+      .empty svg { width: 44px; height: 44px; opacity: .5; }
+
+      /* ---------- Action bar (selected layer) ---------- */
+      .actionbar {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 2px;
+        padding: 7px 10px calc(7px + env(safe-area-inset-bottom));
+        background: var(--panel);
+        border-top: 1px solid var(--line);
+        transform: translateY(110%);
+        transition: transform .22s ease;
+        margin-top: -64px;
+        position: relative;
+        z-index: 10;
+      }
+      .actionbar.show { transform: translateY(0); }
+      .actionbar button.danger { color: var(--danger); }
+      .actionbar .sep { width: 1px; height: 26px; background: var(--line); flex: none; }
+      @media (prefers-reduced-motion: reduce) {
+        .actionbar, .preview .bigplay .disc { transition: none; }
+        button:active { transform: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <!-- Preview -->
+      <section class="preview" id="preview" aria-label="Vista previa">
+        <canvas id="cv" width="640" height="360"></canvas>
+        <video id="pvVideo" playsinline preload="auto" style="display:none"></video>
+        <audio id="pvAudio" preload="auto"></audio>
+        <div class="badge" id="badge"></div>
+        <div class="clock" id="clock">0:00.0 / 0:00.0</div>
+        <div class="bigplay" id="bigplay">
+          <div class="disc" id="bigdisc"></div>
+        </div>
+      </section>
+
+      <!-- Transport: iconos -->
+      <nav class="transport" aria-label="Transporte">
+        <button id="btnStart" title="Ir al inicio" aria-label="Ir al inicio"></button>
+        <button class="playbtn" id="btnPlay" title="Reproducir / Pausar" aria-label="Reproducir o pausar"></button>
+        <button id="btnEnd" title="Ir al final" aria-label="Ir al final"></button>
+        <div class="spacer"></div>
+        <button id="btnZoomOut" title="Alejar" aria-label="Alejar línea de tiempo"></button>
+        <button id="btnZoomIn" title="Acercar" aria-label="Acercar línea de tiempo"></button>
+        <div class="vdiv"></div>
+        <button class="addbtn video" id="btnAddVideo" title="Añadir capa de video" aria-label="Añadir capa de video"></button>
+        <button class="addbtn audio" id="btnAddAudio" title="Añadir capa de audio" aria-label="Añadir capa de audio"></button>
+        <button id="btnUpload" title="Importar video o audio" aria-label="Importar video o audio"></button>
+      </nav>
+
+      <!-- Línea de tiempo vertical -->
+      <div class="timeline" id="timeline">
+        <div class="ruler" id="ruler"></div>
+        <div class="stack" id="stack">
+          <div class="playhead" id="playhead"><div class="line"></div><div class="knob"></div></div>
+        </div>
+      </div>
+
+      <!-- Acciones sobre la capa seleccionada -->
+      <nav class="actionbar" id="actionbar" aria-label="Acciones de la capa">
+        <button id="actUp" title="Subir capa" aria-label="Subir capa"></button>
+        <button id="actDown" title="Bajar capa" aria-label="Bajar capa"></button>
+        <div class="sep"></div>
+        <button id="actSplit" title="Dividir en el cursor" aria-label="Dividir en el cursor"></button>
+        <button id="actTrimMinus" title="Acortar 0,5 s" aria-label="Acortar medio segundo"></button>
+        <button id="actTrimPlus" title="Alargar 0,5 s" aria-label="Alargar medio segundo"></button>
+        <div class="sep"></div>
+        <button id="actDup" title="Duplicar" aria-label="Duplicar capa"></button>
+        <button id="actToggle" title="Silenciar / Ocultar" aria-label="Silenciar u ocultar capa"></button>
+        <button class="danger" id="actDel" title="Eliminar" aria-label="Eliminar capa"></button>
+      </nav>
+    </div>
+
+    <input type="file" id="fileInput" accept="video/*,audio/*" multiple hidden />
+
+    <script>
+      "use strict";
+      /* ============ Iconos (SVG en línea, estilo trazo) ============ */
+      var P = {
+        play:  '<path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13a1.2 1.2 0 0 0 0-2L8.8 3.9C8 3.4 7 4 7 4.8Z" fill="currentColor" stroke="none"/>',
+        pause: '<rect x="6" y="4.5" width="4" height="15" rx="1.2" fill="currentColor" stroke="none"/><rect x="14" y="4.5" width="4" height="15" rx="1.2" fill="currentColor" stroke="none"/>',
+        start: '<path d="M6 5v14"/><path d="M19 5.5v13c0 .8-.9 1.3-1.6.9L8.6 13a1.15 1.15 0 0 1 0-1.9l8.8-5.5c.7-.4 1.6.1 1.6.9Z" fill="currentColor" stroke="none"/>',
+        end:   '<path d="M18 5v14"/><path d="M5 5.5v13c0 .8.9 1.3 1.6.9l8.8-5.4a1.15 1.15 0 0 0 0-1.9L6.6 6.6C5.9 6.2 5 6.7 5 5.5Z" fill="currentColor" stroke="none"/>',
+        film:  '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5"/>',
+        music: '<path d="M9 18.5V6l11-2v12.5"/><circle cx="6.5" cy="18.5" r="2.8"/><circle cx="17.5" cy="16.5" r="2.8"/>',
+        upload:'<path d="M12 16V4.5M7.5 9 12 4.5 16.5 9"/><path d="M4 17v2.2A1.8 1.8 0 0 0 5.8 21h12.4a1.8 1.8 0 0 0 1.8-1.8V17"/>',
+        zoomIn: '<circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.6-4.6M11 8.5v5M8.5 11h5"/>',
+        zoomOut:'<circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.6-4.6M8.5 11h5"/>',
+        scissors:'<circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.3 9 20 19M8.3 15 20 5"/>',
+        copy:  '<rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15h-1A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5v1"/>',
+        trash: '<path d="M4 6.5h16M9.5 6V4.8A1.3 1.3 0 0 1 10.8 3.5h2.4a1.3 1.3 0 0 1 1.3 1.3V6M6.5 6.5l.8 12A2 2 0 0 0 9.3 20.5h5.4a2 2 0 0 0 2-2l.8-12"/><path d="M10 10.5v6M14 10.5v6"/>',
+        up:    '<path d="m6 14.5 6-6 6 6"/>',
+        down:  '<path d="m6 9.5 6 6 6-6"/>',
+        minus: '<path d="M5.5 12h13"/>',
+        plus:  '<path d="M12 5.5v13M5.5 12h13"/>',
+        eye:   '<path d="M2.5 12S6 5.2 12 5.2 21.5 12 21.5 12 18 18.8 12 18.8 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+        eyeOff:'<path d="M4 4l16 16"/><path d="M10.6 6c.5-.1.9-.1 1.4-.1 6 0 9.5 6.1 9.5 6.1a17 17 0 0 1-2.7 3.4M6.6 6.9A16.4 16.4 0 0 0 2.5 12S6 18.1 12 18.1c1.5 0 2.8-.4 4-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+        vol:   '<path d="M4 9.5v5h3.5L12 18.6V5.4L7.5 9.5H4Z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.8a7.6 7.6 0 0 1 0 10.4"/>',
+        volOff:'<path d="M4 9.5v5h3.5L12 18.6V5.4L7.5 9.5H4Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+        layers:'<path d="m12 3.5 9 5-9 5-9-5 9-5Z"/><path d="m3.6 13.4 8.4 4.7 8.4-4.7"/><path d="m3.6 17.4 8.4 4.7 8.4-4.7"/>'
+      };
+      function icon(name) {
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P[name] + '</svg>';
+      }
+
+      /* ============ Estado ============ */
+      var uid = 0;
+      function mkLayer(type, dur, url) {
+        uid += 1;
+        return { id: uid, type: type, dur: dur, url: url || null, off: false, seed: Math.random() * 1000 };
+      }
+      var layers = [
+        mkLayer("video", 4),
+        mkLayer("audio", 5),
+        mkLayer("video", 3.5),
+        mkLayer("audio", 2.5),
+        mkLayer("video", 5)
+      ];
+      var selectedId = layers[0].id;
+      var t = 0;               // playhead, en segundos
+      var playing = false;
+      var pxPerSec = 26;       // zoom vertical
+      var lastTs = null;
+
+      var $ = function (id) { return document.getElementById(id); };
+      var stack = $("stack"), ruler = $("ruler"), timeline = $("timeline"),
+          playheadEl = $("playhead"), clockEl = $("clock"), badgeEl = $("badge"),
+          previewEl = $("preview"), cv = $("cv"), ctx = cv.getContext("2d"),
+          pvVideo = $("pvVideo"), pvAudio = $("pvAudio"), actionbar = $("actionbar");
+
+      function total() { return layers.reduce(function (s, l) { return s + l.dur; }, 0); }
+      function starts() {
+        var acc = 0, out = [];
+        layers.forEach(function (l) { out.push(acc); acc += l.dur; });
+        return out;
+      }
+      function activeAt(time) {
+        var st = starts();
+        for (var i = 0; i < layers.length; i++) {
+          if (time < st[i] + layers[i].dur || i === layers.length - 1) {
+            return { layer: layers[i], start: st[i], index: i };
+          }
+        }
+        return null;
+      }
+      function selected() {
+        for (var i = 0; i < layers.length; i++) if (layers[i].id === selectedId) return layers[i];
+        return null;
+      }
+      function fmt(s) {
+        s = Math.max(0, s);
+        var m = Math.floor(s / 60), sec = s - m * 60;
+        return m + ":" + (sec < 10 ? "0" : "") + sec.toFixed(1);
+      }
+
+      /* ============ Iconos en botones ============ */
+      $("btnStart").innerHTML = icon("start");
+      $("btnEnd").innerHTML = icon("end");
+      $("btnZoomIn").innerHTML = icon("zoomIn");
+      $("btnZoomOut").innerHTML = icon("zoomOut");
+      $("btnAddVideo").innerHTML = icon("film");
+      $("btnAddAudio").innerHTML = icon("music");
+      $("btnUpload").innerHTML = icon("upload");
+      $("actUp").innerHTML = icon("up");
+      $("actDown").innerHTML = icon("down");
+      $("actSplit").innerHTML = icon("scissors");
+      $("actTrimMinus").innerHTML = icon("minus");
+      $("actTrimPlus").innerHTML = icon("plus");
+      $("actDup").innerHTML = icon("copy");
+      $("actDel").innerHTML = icon("trash");
+      $("bigdisc").innerHTML = icon("play");
+      function refreshPlayBtn() { $("btnPlay").innerHTML = icon(playing ? "pause" : "play"); }
+      refreshPlayBtn();
+
+      /* ============ Render de la línea de tiempo ============ */
+      function render() {
+        // limpiar bloques anteriores (conservar playhead)
+        Array.prototype.slice.call(stack.querySelectorAll(".layer,.empty")).forEach(function (n) { n.remove(); });
+        var st = starts(), tot = total();
+
+        if (!layers.length) {
+          var e = document.createElement("div");
+          e.className = "empty";
+          e.innerHTML = icon("layers");
+          stack.appendChild(e);
+        }
+        layers.forEach(function (l, i) {
+          var d = document.createElement("div");
+          d.className = "layer " + l.type +
+            (l.id === selectedId ? " selected" : "") +
+            (l.off ? (l.type === "video" ? " is-hidden" : " is-muted") : "");
+          d.dataset.id = l.id;
+          d.style.height = Math.max(34, l.dur * pxPerSec) + "px";
+          d.innerHTML =
+            '<div class="texture"></div><div class="fill"></div>' +
+            '<div class="row">' + icon(l.type === "video" ? "film" : "music") +
+            '<span class="dur">' + l.dur.toFixed(1) + 's</span>' +
+            (l.url ? '<span class="dur">●</span>' : '') +
+            '<span class="flags">' + (l.off ? icon(l.type === "video" ? "eyeOff" : "volOff") : "") + '</span></div>';
+          stack.insertBefore(d, playheadEl);
+        });
+
+        // Regla de tiempos (a la izquierda, baja con el scroll)
+        ruler.innerHTML = "";
+        ruler.style.height = (tot * pxPerSec + 12) + "px";
+        var step = pxPerSec >= 20 ? 1 : 2;
+        for (var s = 0; s <= Math.ceil(tot); s += step) {
+          var tick = document.createElement("div");
+          tick.className = "tick";
+          tick.style.top = (s * pxPerSec + 6) + "px";
+          tick.textContent = fmt(s).replace(".0", "");
+          ruler.appendChild(tick);
+        }
+        refreshActionBar();
+        updatePlayhead(false);
+      }
+
+      function refreshActionBar() {
+        var sel = selected();
+        actionbar.classList.toggle("show", !!sel);
+        if (!sel) return;
+        var idx = layers.indexOf(sel);
+        $("actUp").disabled = idx === 0;
+        $("actDown").disabled = idx === layers.length - 1;
+        $("actToggle").innerHTML = sel.type === "video"
+          ? icon(sel.off ? "eye" : "eyeOff")
+          : icon(sel.off ? "vol" : "volOff");
+        var a = activeAt(t);
+        $("actSplit").disabled = !(a && a.layer.id === sel.id && t > a.start + 0.05 && t < a.start + sel.dur - 0.05);
+      }
+
+      /* ============ Playhead / preview ============ */
+      function layerEl(id) { return stack.querySelector('.layer[data-id="' + id + '"]'); }
+
+      function updatePlayhead(scroll) {
+        playheadEl.style.transform = "translateY(" + (t * pxPerSec + 6) + "px)";
+        clockEl.textContent = fmt(t) + " / " + fmt(total());
+        var a = activeAt(t);
+        // relleno de progreso dentro de cada bloque
+        var st = starts();
+        layers.forEach(function (l, i) {
+          var el = layerEl(l.id);
+          if (!el) return;
+          var f = el.querySelector(".fill");
+          var local = t - st[i];
+          f.style.height = (local <= 0 ? 0 : local >= l.dur ? 100 : (local / l.dur) * 100) + "%";
+        });
+        if (a) {
+          badgeEl.innerHTML = icon(a.layer.type === "video" ? "film" : "music");
+          badgeEl.classList.toggle("off", a.layer.off);
+        }
+        drawPreview();
+        syncMedia();
+        if (scroll) keepPlayheadVisible();
+        refreshSplitState();
+      }
+
+      function refreshSplitState() {
+        var sel = selected();
+        if (!sel) return;
+        var a = activeAt(t);
+        $("actSplit").disabled = !(a && a.layer.id === sel.id && t > a.start + 0.05 && t < a.start + sel.dur - 0.05);
+      }
+
+      function keepPlayheadVisible() {
+        var y = t * pxPerSec;
+        var top = timeline.scrollTop, h = timeline.clientHeight;
+        if (y < top + 30 || y > top + h - 110) {
+          timeline.scrollTo({ top: Math.max(0, y - h * 0.35), behavior: "auto" });
+        }
+      }
+
+      /* Preview procedural: cada capa genera su imagen/onda según su tipo */
+      function drawPreview() {
+        var a = activeAt(t);
+        var W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        if (!a) {
+          ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+          pvVideo.style.display = "none";
+          return;
+        }
+        var l = a.layer, local = t - a.start;
+        if (l.type === "video" && l.url) { pvVideo.style.display = "block"; return; }
+        pvVideo.style.display = "none";
+        if (l.off && l.type === "video") {
+          ctx.fillStyle = "#0a0a0c"; ctx.fillRect(0, 0, W, H);
+          return;
+        }
+        var hue = l.type === "video" ? 216 : 152;
+        if (l.type === "video") {
+          var g = ctx.createLinearGradient(0, 0, W, H);
+          g.addColorStop(0, "hsl(" + (hue + Math.sin(l.seed) * 14) + " 42% " + (16 + 5 * Math.sin(local * .7 + l.seed)) + "%)");
+          g.addColorStop(1, "hsl(" + (hue + 26) + " 48% 30%)");
+          ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+          // luz que se desplaza con el tiempo local de la capa
+          var cx = ((local / l.dur) * 1.3 - 0.15) * W;
+          var rg = ctx.createRadialGradient(cx, H * .42, 10, cx, H * .42, W * .55);
+          rg.addColorStop(0, "hsla(44 95% 68% / .85)");
+          rg.addColorStop(1, "hsla(44 95% 68% / 0)");
+          ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+          ctx.fillStyle = "hsla(0 0% 100% / .9)";
+          ctx.beginPath();
+          ctx.arc(cx, H * .42, 15 + 4 * Math.sin(local * 2.2), 0, Math.PI * 2);
+          ctx.fill();
+          // horizonte
+          ctx.fillStyle = "hsla(0 0% 0% / .28)";
+          ctx.fillRect(0, H * .72, W, H * .28);
+        } else {
+          ctx.fillStyle = "#0b0e0c"; ctx.fillRect(0, 0, W, H);
+          var bars = 56, bw = W / bars;
+          for (var i = 0; i < bars; i++) {
+            var ph = i * .55 + l.seed;
+            var amp = .25 + .65 * Math.abs(Math.sin(ph) * Math.cos(ph * .37));
+            var pulse = playing && !l.off ? .75 + .25 * Math.sin(local * 6 + i * .8) : 1;
+            var bh = amp * pulse * H * .62;
+            ctx.fillStyle = "hsl(" + hue + " 55% " + (l.off ? 26 : 52) + "%)";
+            ctx.fillRect(i * bw + 2, (H - bh) / 2, bw - 4, bh);
+          }
+          ctx.fillStyle = "hsla(0 0% 100% / .25)";
+          ctx.fillRect(0, H / 2 - .75, W, 1.5);
+        }
+      }
+
+      /* Sincroniza <video>/<audio> reales importados con el playhead */
+      var mediaLayerId = null;
+      function syncMedia() {
+        var a = activeAt(t);
+        [ [pvVideo, "video"], [pvAudio, "audio"] ].forEach(function (pair) {
+          var el = pair[0], type = pair[1];
+          var on = a && a.layer.type === type && a.layer.url;
+          if (on) {
+            if (mediaLayerId !== a.layer.id || el.dataset.src !== a.layer.url) {
+              el.src = a.layer.url; el.dataset.src = a.layer.url; mediaLayerId = a.layer.id;
+            }
+            var target = t - a.start;
+            if (Math.abs(el.currentTime - target) > 0.35) {
+              try { el.currentTime = target; } catch (e) {}
+            }
+            el.muted = a.layer.off;
+            if (playing && el.paused) { var p = el.play(); if (p) p.catch(function () {}); }
+            if (!playing && !el.paused) el.pause();
+          } else {
+            if (!el.paused) el.pause();
+            if (el.dataset.src) { el.removeAttribute("src"); el.dataset.src = ""; el.load(); }
+          }
+        });
+      }
+
+      /* ============ Reproducción ============ */
+      function setPlaying(on) {
+        if (on && t >= total() - 0.01) t = 0;
+        playing = on;
+        refreshPlayBtn();
+        previewEl.classList.toggle("playing", on);
+        lastTs = null;
+        if (!on) { pvVideo.pause(); pvAudio.pause(); }
+        updatePlayhead(false);
+      }
+      function loop(ts) {
+        if (playing) {
+          if (lastTs == null) lastTs = ts;
+          var dt = (ts - lastTs) / 1000;
+          lastTs = ts;
+          t += dt;
+          if (t >= total()) { t = total(); setPlaying(false); }
+          updatePlayhead(true);
+        }
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+
+      $("btnPlay").addEventListener("click", function () { setPlaying(!playing); });
+      $("bigplay").addEventListener("click", function () { setPlaying(!playing); });
+      $("btnStart").addEventListener("click", function () { t = 0; updatePlayhead(true); });
+      $("btnEnd").addEventListener("click", function () { t = total(); updatePlayhead(true); });
+      document.addEventListener("keydown", function (e) {
+        if (e.code === "Space" && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
+          e.preventDefault(); setPlaying(!playing);
+        }
+      });
+
+      /* ============ Zoom ============ */
+      $("btnZoomIn").addEventListener("click", function () {
+        pxPerSec = Math.min(64, pxPerSec * 1.3); render();
+      });
+      $("btnZoomOut").addEventListener("click", function () {
+        pxPerSec = Math.max(9, pxPerSec / 1.3); render();
+      });
+
+      /* ============ Añadir capas ============ */
+      function addLayer(type) {
+        var l = mkLayer(type, 4);
+        var st = starts();
+        var idx = layers.length;
+        // insertar tras la capa activa/seleccionada si la hay
+        var sel = selected();
+        if (sel) idx = layers.indexOf(sel) + 1;
+        layers.splice(idx, 0, l);
+        selectedId = l.id;
+        render();
+        var el = layerEl(l.id);
+        if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+      $("btnAddVideo").addEventListener("click", function () { addLayer("video"); });
+      $("btnAddAudio").addEventListener("click", function () { addLayer("audio"); });
+
+      /* Importar archivos reales: solo se guarda la referencia (Object URL),
+         el archivo nunca se copia entero a memoria. */
+      $("btnUpload").addEventListener("click", function () { $("fileInput").click(); });
+      $("fileInput").addEventListener("change", function (ev) {
+        Array.prototype.forEach.call(ev.target.files, function (file) {
+          var type = file.type.indexOf("audio") === 0 ? "audio" : "video";
+          var url = URL.createObjectURL(file);
+          var probe = document.createElement(type);
+          probe.preload = "metadata";
+          probe.onloadedmetadata = function () {
+            var l = mkLayer(type, Math.max(0.5, probe.duration || 4), url);
+            layers.push(l);
+            if (!selectedId) selectedId = l.id;
+            render();
+          };
+          probe.onerror = function () { URL.revokeObjectURL(url); };
+          probe.src = url;
+        });
+        ev.target.value = "";
+      });
+
+      /* ============ Selección + arrastre del playhead ============ */
+      var scrubbing = false;
+      function seekFromEvent(e) {
+        var r = stack.getBoundingClientRect();
+        var y = e.clientY - r.top - 6;
+        t = Math.min(total(), Math.max(0, y / pxPerSec));
+        updatePlayhead(false);
+      }
+      stack.addEventListener("pointerdown", function (e) {
+        var block = e.target.closest(".layer");
+        if (block) {
+          selectedId = Number(block.dataset.id);
+          render();
+        }
+        scrubbing = true;
+        stack.setPointerCapture(e.pointerId);
+        seekFromEvent(e);
+      });
+      stack.addEventListener("pointermove", function (e) {
+        if (scrubbing) seekFromEvent(e);
+      });
+      stack.addEventListener("pointerup", function () { scrubbing = false; });
+      stack.addEventListener("pointercancel", function () { scrubbing = false; });
+
+      /* ============ Acciones sobre la capa ============ */
+      function moveSelected(dir) {
+        var sel = selected(); if (!sel) return;
+        var i = layers.indexOf(sel), j = i + dir;
+        if (j < 0 || j >= layers.length) return;
+        layers.splice(i, 1); layers.splice(j, 0, sel);
+        render();
+      }
+      $("actUp").addEventListener("click", function () { moveSelected(-1); });
+      $("actDown").addEventListener("click", function () { moveSelected(1); });
+
+      $("actSplit").addEventListener("click", function () {
+        var sel = selected(); if (!sel) return;
+        var a = activeAt(t);
+        if (!a || a.layer.id !== sel.id) return;
+        var cut = t - a.start;
+        if (cut <= 0.05 || cut >= sel.dur - 0.05) return;
+        var rest = mkLayer(sel.type, sel.dur - cut, sel.url);
+        rest.off = sel.off; rest.seed = sel.seed;
+        sel.dur = cut;
+        layers.splice(a.index + 1, 0, rest);
+        selectedId = rest.id;
+        render();
+      });
+
+      function trimSelected(delta) {
+        var sel = selected(); if (!sel) return;
+        var wasPlaying = playing;
+        sel.dur = Math.round(Math.min(60, Math.max(0.5, sel.dur + delta)) * 10) / 10;
+        if (t > total()) t = total();
+        render();
+        if (wasPlaying) updatePlayhead(false);
+      }
+      $("actTrimMinus").addEventListener("click", function () { trimSelected(-0.5); });
+      $("actTrimPlus").addEventListener("click", function () { trimSelected(0.5); });
+
+      $("actDup").addEventListener("click", function () {
+        var sel = selected(); if (!sel) return;
+        var c = mkLayer(sel.type, sel.dur, sel.url);
+        c.off = sel.off; c.seed = sel.seed;
+        layers.splice(layers.indexOf(sel) + 1, 0, c);
+        selectedId = c.id;
+        render();
+      });
+
+      $("actToggle").addEventListener("click", function () {
+        var sel = selected(); if (!sel) return;
+        sel.off = !sel.off;
+        render();
+      });
+
+      $("actDel").addEventListener("click", function () {
+        var sel = selected(); if (!sel) return;
+        var i = layers.indexOf(sel);
+        layers.splice(i, 1);
+        if (sel.url && !layers.some(function (l) { return l.url === sel.url; })) URL.revokeObjectURL(sel.url);
+        selectedId = layers.length ? layers[Math.min(i, layers.length - 1)].id : null;
+        if (t > total()) t = total();
+        if (!layers.length) setPlaying(false);
+        render();
+      });
+
+      render();
+      updatePlayhead(false);
+    </script>
+  </body>
+</html>
